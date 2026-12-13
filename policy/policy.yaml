@@ -1,0 +1,102 @@
+# Freegent policy configuration (example).
+#
+# Mirrors plan.md section 9. Zero-cost is a hard invariant: unknown price or
+# unverified terms => deny, and there is no paid fallback. Secrets are NEVER
+# stored here; only environment-variable names are referenced.
+
+gateway:
+  enforce_zero_cost: true          # hard invariant: ₹0 API spend
+  unknown_price_action: deny       # missing/stale price metadata is blocked
+  allow_paid_fallback: false       # no paid model may ever be a fallback
+  require_provider_approval: true  # status must be "approved"
+  privacy_default: restricted      # fail closed for unlabeled data
+  retries_per_provider: 2          # 5xx/timeout retry budget per provider
+
+  # Re-verification cadence (plan section 4).
+  pricing_max_age_days: 7
+  terms_max_age_days: 30
+
+  # Stable task profiles (plan section 10).
+  profiles:
+    - fast
+    - balanced
+    - coding
+    - reasoning
+    - long-context
+    - sensitive-local
+
+  # Independent quota dimensions (plan section 8).
+  quota_dimensions:
+    - rpm
+    - tpm
+    - rpd
+    - tpd
+    - cloud_credits
+    - neurons
+
+  cache:
+    exact_enabled: true
+    # Semantic cache is only ever safe for low-risk public Q&A.
+    semantic_enabled_for:
+      - public_general_qa
+    semantic_similarity_threshold: 0.95
+    # Exact keys bind: normalized prompt + model version + system policy + privacy scope.
+    key_version: v1
+
+providers:
+  ollama_local:
+    enabled: true
+    priority: 1
+    access_type: local
+    data_retention: local
+  ollama_cloud:
+    enabled: false
+    require_verified_free_balance: true
+  gemini:
+    enabled: false
+    require_quota_check: true
+  groq:
+    enabled: false
+    require_quota_check: true
+  openrouter:
+    enabled: false
+    free_models_only: true      # filter to :free tags; reject paid fallbacks
+  mistral:
+    enabled: false
+    require_quota_check: true
+  cloudflare:
+    enabled: false
+    quota_unit: neurons          # track neuron allowance separately
+  others:
+    enabled: false               # disabled until verified and compliant
+
+routing:
+  # Plan section 6 weights; hard filters always run before scoring.
+  score_weights:
+    task_quality: 0.35
+    quota_headroom: 0.25
+    reliability: 0.20
+    latency: 0.10
+    token_efficiency: 0.10
+  long_context_token_threshold: 32000
+  fast_token_threshold: 1024
+
+privacy:
+  # Data-retention destinations permitted per privacy level (fail closed).
+  retention_allowed:
+    restricted: [local, none]
+    sensitive: [local, none, ephemeral]
+    private: [local, none, ephemeral]
+    public: [local, none, ephemeral, "30d", retained, standard]
+    public_general_qa: [local, none, ephemeral, "30d", retained, standard]
+
+secrets:
+  # Environment variable NAMES only. Values live in a secret manager / protected
+  # environment and must never appear in this file, logs or repositories.
+  env:
+    ollama_api_key: OLLAMA_API_KEY
+    gemini_api_key: GEMINI_API_KEY
+    groq_api_key: GROQ_API_KEY
+    openrouter_api_key: OPENROUTER_API_KEY
+    mistral_api_key: MISTRAL_API_KEY
+    cloudflare_api_token: CLOUDFLARE_API_TOKEN

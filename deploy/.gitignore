@@ -1,0 +1,8 @@
+# deploy track local ignores
+.env
+.env.local
+backups/
+*.dump
+*.dump.age
+*.dump.gpg
+*.partial

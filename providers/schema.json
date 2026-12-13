@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Freegent Provider Registry Schema",
+  "description": "JSON Schema for providers/registry.yaml enforcing zero-cost metadata, explicit approval gates, quota dimensions, and privacy/capability contracts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "updated_at",
+    "zero_cost_policy",
+    "providers"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$"
+    },
+    "updated_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "zero_cost_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enforce_zero_cost",
+        "unknown_price_action",
+        "allow_paid_fallback",
+        "require_provider_approval",
+        "budget_limit_inr"
+      ],
+      "properties": {
+        "enforce_zero_cost": {
+          "type": "boolean",
+          "const": true
+        },
+        "unknown_price_action": {
+          "type": "string",
+          "const": "deny"
+        },
+        "allow_paid_fallback": {
+          "type": "boolean",
+          "const": false
+        },
+        "require_provider_approval": {
+          "type": "boolean",
+          "const": true
+        },
+        "budget_limit_inr": {
+          "type": "number",
+          "const": 0
+        }
+      }
+    },
+    "providers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/provider"
+      }
+    }
+  },
+  "$defs": {
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "display_name",
+        "access_type",
+        "status",
+        "enabled",
+        "reviewer",
+        "terms_reviewed_at",
+        "pricing_verified_at",
+        "pricing",
+        "free_quota",
+        "reset_tz",
+        "data_retention",
+        "capabilities",
+        "auth_env_var",
+        "docs",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "access_type": {
+          "type": "string",
+          "enum": [
+            "self_hosted",
+            "hosted_cloud",
+            "free_api_tier",
+            "free_developer_quota",
+            "eligibility_dependent",
+            "free_tagged_models",
+            "neurons_allowance",
+            "varied_unverified"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "approved",
+            "blocked"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "priority": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "reviewer": {
+          "type": ["string", "null"]
+        },
+        "approval_note": {
+          "type": ["string", "null"]
+        },
+        "terms_reviewed_at": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}Z?)?$"
+        },
+        "pricing_verified_at": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}Z?)?$"
+        },
+        "pricing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "currency",
+            "input_per_1m_tokens",
+            "output_per_1m_tokens",
+            "budget_limit",
+            "paid_fallback_allowed",
+            "model_discovery"
+          ],
+          "properties": {
+            "currency": {
+              "type": "string",
+              "enum": ["INR", "USD"]
+            },
+            "input_per_1m_tokens": {
+              "type": "number",
+              "minimum": 0
+            },
+            "output_per_1m_tokens": {
+              "type": "number",
+              "minimum": 0
+            },
+            "budget_limit": {
+              "type": "number",
+              "minimum": 0
+            },
+            "paid_fallback_allowed": {
+              "type": "boolean"
+            },
+            "model_discovery": {
+              "type": "string",
+              "enum": [
+                "pinned_local",
+                "dynamic_verified_free_only",
+                "disabled"
+              ]
+            }
+          }
+        },
+        "free_quota": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "verified",
+            "dimensions"
+          ],
+          "properties": {
+            "verified": {
+              "type": "boolean"
+            },
+            "dimensions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rpm",
+                "tpm",
+                "rpd",
+                "tpd",
+                "cloud_credits",
+                "neurons"
+              ],
+              "properties": {
+                "rpm": { "type": ["integer", "null"], "minimum": 0 },
+                "tpm": { "type": ["integer", "null"], "minimum": 0 },
+                "rpd": { "type": ["integer", "null"], "minimum": 0 },
+                "tpd": { "type": ["integer", "null"], "minimum": 0 },
+                "cloud_credits": { "type": ["number", "null"], "minimum": 0 },
+                "neurons": { "type": ["integer", "null"], "minimum": 0 }
+              }
+            },
+            "notes": {
+              "type": "string"
+            }
+          }
+        },
+        "reset_tz": {
+          "type": ["string", "null"]
+        },
+        "data_retention": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "policy",
+            "allows_restricted_erp",
+            "training_on_prompts",
+            "notes"
+          ],
+          "properties": {
+            "policy": {
+              "type": "string",
+              "enum": [
+                "local_only_no_egress",
+                "unverified",
+                "no_training_verified",
+                "provider_standard_unsuitable_for_restricted"
+              ]
+            },
+            "allows_restricted_erp": {
+              "type": "boolean"
+            },
+            "training_on_prompts": {
+              "type": ["boolean", "string"]
+            },
+            "notes": {
+              "type": "string"
+            }
+          }
+        },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "task_profiles",
+            "streaming",
+            "json_schema",
+            "tool_calling",
+            "max_context_tokens"
+          ],
+          "properties": {
+            "task_profiles": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "fast",
+                  "balanced",
+                  "coding",
+                  "reasoning",
+                  "long-context",
+                  "sensitive-local"
+                ]
+              }
+            },
+            "streaming": { "type": "boolean" },
+            "json_schema": { "type": "boolean" },
+            "tool_calling": { "type": "boolean" },
+            "max_context_tokens": {
+              "type": ["integer", "null"],
+              "minimum": 1
+            }
+          }
+        },
+        "auth_env_var": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "base_url": {
+          "type": ["string", "null"],
+          "pattern": "^https?://"
+        },
+        "omniroute_adapter": {
+          "type": ["string", "null"]
+        },
+        "free_models_only": {
+          "type": "boolean"
+        },
+        "model_filter": {
+          "type": ["string", "null"]
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "model_aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "docs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^https?://"
+          }
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

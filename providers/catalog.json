@@ -1,0 +1,280 @@
+{
+  "providers": [
+    {
+      "access_type": "eligibility_dependent",
+      "base_url": null,
+      "capabilities": {
+        "json_schema": true,
+        "max_context_tokens": null,
+        "streaming": true,
+        "task_profiles": [
+          "coding",
+          "fast"
+        ],
+        "tool_calling": true
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": null,
+          "neurons": 0,
+          "rpd": null,
+          "rpm": null,
+          "tpd": null,
+          "tpm": null
+        },
+        "notes": "Eligibility-dependent free API tier; verify live RPM/TPM/RPD/TPD limits in developer console.",
+        "verified": false
+      },
+      "id": "cerebras",
+      "models": [],
+      "status": "draft"
+    },
+    {
+      "access_type": "neurons_allowance",
+      "base_url": null,
+      "capabilities": {
+        "json_schema": false,
+        "max_context_tokens": null,
+        "streaming": true,
+        "task_profiles": [
+          "balanced",
+          "fast"
+        ],
+        "tool_calling": false
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": 0,
+          "neurons": null,
+          "rpd": null,
+          "rpm": null,
+          "tpd": null,
+          "tpm": null
+        },
+        "notes": "Usage allowance is measured in daily Neurons; track neuron consumption separately and confirm paid Workers AI billing is disabled.",
+        "verified": false
+      },
+      "id": "cloudflare",
+      "models": [],
+      "status": "draft"
+    },
+    {
+      "access_type": "free_api_tier",
+      "base_url": null,
+      "capabilities": {
+        "json_schema": true,
+        "max_context_tokens": null,
+        "streaming": true,
+        "task_profiles": [
+          "balanced",
+          "fast",
+          "long-context",
+          "reasoning"
+        ],
+        "tool_calling": true
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": 0,
+          "neurons": 0,
+          "rpd": null,
+          "rpm": null,
+          "tpd": null,
+          "tpm": null
+        },
+        "notes": "Model-specific free API tier; exact RPM/TPM/RPD and regional availability must be confirmed in account console.",
+        "verified": false
+      },
+      "id": "gemini",
+      "models": [],
+      "status": "draft"
+    },
+    {
+      "access_type": "free_developer_quota",
+      "base_url": null,
+      "capabilities": {
+        "json_schema": true,
+        "max_context_tokens": null,
+        "streaming": true,
+        "task_profiles": [
+          "coding",
+          "fast"
+        ],
+        "tool_calling": true
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": 0,
+          "neurons": 0,
+          "rpd": null,
+          "rpm": null,
+          "tpd": null,
+          "tpm": null
+        },
+        "notes": "Free developer quotas apply only to eligible models; verify live RPM/TPM/RPD/TPD headers and model availability.",
+        "verified": false
+      },
+      "id": "groq",
+      "models": [],
+      "status": "draft"
+    },
+    {
+      "access_type": "eligibility_dependent",
+      "base_url": null,
+      "capabilities": {
+        "json_schema": true,
+        "max_context_tokens": null,
+        "streaming": true,
+        "task_profiles": [
+          "balanced",
+          "coding"
+        ],
+        "tool_calling": true
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": null,
+          "neurons": 0,
+          "rpd": null,
+          "rpm": null,
+          "tpd": null,
+          "tpm": null
+        },
+        "notes": "Eligibility-dependent developer/free access; confirm console balance, free-tier availability, and rate caps.",
+        "verified": false
+      },
+      "id": "mistral",
+      "models": [],
+      "status": "draft"
+    },
+    {
+      "access_type": "hosted_cloud",
+      "base_url": null,
+      "capabilities": {
+        "json_schema": true,
+        "max_context_tokens": null,
+        "streaming": true,
+        "task_profiles": [
+          "balanced",
+          "coding",
+          "reasoning"
+        ],
+        "tool_calling": true
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": null,
+          "neurons": 0,
+          "rpd": null,
+          "rpm": null,
+          "tpd": null,
+          "tpm": null
+        },
+        "notes": "Free allowance only if shown in official account usage; must be metered separately from Local Ollama and disabled if exhausted or unknown.",
+        "verified": false
+      },
+      "id": "ollama_cloud",
+      "models": [],
+      "status": "draft"
+    },
+    {
+      "access_type": "self_hosted",
+      "base_url": "http://127.0.0.1:11434",
+      "capabilities": {
+        "json_schema": true,
+        "max_context_tokens": null,
+        "streaming": true,
+        "task_profiles": [
+          "balanced",
+          "coding",
+          "fast",
+          "sensitive-local"
+        ],
+        "tool_calling": true
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": 0,
+          "neurons": 0,
+          "rpd": null,
+          "rpm": null,
+          "tpd": null,
+          "tpm": null
+        },
+        "notes": "Hardware-limited (CPU/GPU RAM and concurrency caps); no external API quota or per-token billing (electricity/hardware cost excluded).",
+        "verified": true
+      },
+      "id": "ollama_local",
+      "models": [
+        "local-code",
+        "local-small"
+      ],
+      "status": "approved"
+    },
+    {
+      "access_type": "free_tagged_models",
+      "base_url": null,
+      "capabilities": {
+        "json_schema": false,
+        "max_context_tokens": null,
+        "streaming": true,
+        "task_profiles": [
+          "balanced",
+          "coding",
+          "fast",
+          "reasoning"
+        ],
+        "tool_calling": false
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": 0,
+          "neurons": 0,
+          "rpd": null,
+          "rpm": null,
+          "tpd": null,
+          "tpm": null
+        },
+        "notes": "Free-tagged (:free) models only; requests/day and per-minute limits depend on account status and upstream availability.",
+        "verified": false
+      },
+      "id": "openrouter",
+      "models": [],
+      "status": "draft"
+    },
+    {
+      "access_type": "varied_unverified",
+      "base_url": null,
+      "capabilities": {
+        "json_schema": false,
+        "max_context_tokens": null,
+        "streaming": false,
+        "task_profiles": [],
+        "tool_calling": false
+      },
+      "free_quota": {
+        "dimensions": {
+          "cloud_credits": 0,
+          "neurons": 0,
+          "rpd": 0,
+          "rpm": 0,
+          "tpd": 0,
+          "tpm": 0
+        },
+        "notes": "All other OmniRoute catalog providers (keyless, OAuth, trial, or paid) are explicitly zero-capped and disabled until individually onboarded.",
+        "verified": false
+      },
+      "id": "others",
+      "models": [],
+      "status": "blocked"
+    }
+  ],
+  "version": "1.0",
+  "zero_cost_policy": {
+    "allow_paid_fallback": false,
+    "budget_limit_inr": 0,
+    "enforce_zero_cost": true,
+    "require_provider_approval": true,
+    "unknown_price_action": "deny"
+  }
+}

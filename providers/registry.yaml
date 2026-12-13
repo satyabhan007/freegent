@@ -1,0 +1,478 @@
+# Freegent Provider Registry (Source of Truth for Provider Onboarding & Zero-Cost Gates)
+# Spec: docs/plan.md sections 4, 5, 8, 9, 15, 16
+# Only providers with status: approved and verified zero-cost pricing may be routed.
+
+version: "1.0"
+updated_at: "2026-12-13"
+
+zero_cost_policy:
+  enforce_zero_cost: true
+  unknown_price_action: deny
+  allow_paid_fallback: false
+  require_provider_approval: true
+  budget_limit_inr: 0
+
+providers:
+  - id: ollama_local
+    display_name: Local Ollama
+    access_type: self_hosted
+    status: approved
+    enabled: true
+    priority: 1
+    reviewer: "agy-architecture-review"
+    approval_note: "Self-hosted local runtime bound to loopback/private network; zero external API billing. Host RAM/GPU concurrency caps and model licenses must be verified on target hardware."
+    terms_reviewed_at: "2026-12-13"
+    pricing_verified_at: "2026-12-13"
+    pricing:
+      currency: INR
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: pinned_local
+    free_quota:
+      verified: true
+      dimensions:
+        rpm: null
+        tpm: null
+        rpd: null
+        tpd: null
+        cloud_credits: 0
+        neurons: 0
+      notes: "Hardware-limited (CPU/GPU RAM and concurrency caps); no external API quota or per-token billing (electricity/hardware cost excluded)."
+    reset_tz: "local"
+    data_retention:
+      policy: local_only_no_egress
+      allows_restricted_erp: true
+      training_on_prompts: false
+      notes: "Prompts and responses remain on controlled local host; safe for restricted ERP, candidate, medical, and fee records."
+    capabilities:
+      task_profiles:
+        - fast
+        - balanced
+        - coding
+        - sensitive-local
+      streaming: true
+      json_schema: true
+      tool_calling: true
+      max_context_tokens: null
+    auth_env_var: null
+    base_url: "http://127.0.0.1:11434"
+    omniroute_adapter: ollama-local
+    models:
+      - local-code
+      - local-small
+    model_aliases:
+      - local-small
+      - local-code
+    docs:
+      - "https://ollama.com/"
+    notes: "Guaranteed zero-API-billing fallback. Bind to 127.0.0.1 or private subnet only; do not expose unauthenticated port publicly."
+
+  - id: ollama_cloud
+    display_name: Ollama Cloud
+    access_type: hosted_cloud
+    status: draft
+    enabled: false
+    priority: null
+    reviewer: null
+    approval_note: null
+    terms_reviewed_at: null
+    pricing_verified_at: null
+    pricing:
+      currency: INR
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: dynamic_verified_free_only
+    free_quota:
+      verified: false
+      dimensions:
+        rpm: null
+        tpm: null
+        rpd: null
+        tpd: null
+        cloud_credits: null
+        neurons: 0
+      notes: "Free allowance only if shown in official account usage; must be metered separately from Local Ollama and disabled if exhausted or unknown."
+    reset_tz: null
+    data_retention:
+      policy: unverified
+      allows_restricted_erp: false
+      training_on_prompts: "unknown"
+      notes: "Requires terms and data retention review before handling non-public payloads."
+    capabilities:
+      task_profiles:
+        - balanced
+        - coding
+        - reasoning
+      streaming: true
+      json_schema: true
+      tool_calling: true
+      max_context_tokens: null
+    auth_env_var: OLLAMA_API_KEY
+    base_url: null
+    omniroute_adapter: ollama-cloud
+    models: []
+    model_aliases:
+      - cloud-reasoning
+    docs:
+      - "https://ollama.com/pricing"
+      - "https://ollama.com/settings/usage"
+      - "https://github.com/NStambovsky/OmniRoute"
+    notes: "Needs live verification: confirm current free balance, active cloud model IDs, API auth, and hard no-paid-overage behavior."
+
+  - id: gemini
+    display_name: Google Gemini
+    access_type: free_api_tier
+    status: draft
+    enabled: false
+    priority: null
+    reviewer: null
+    approval_note: null
+    terms_reviewed_at: null
+    pricing_verified_at: null
+    pricing:
+      currency: INR
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: dynamic_verified_free_only
+    free_quota:
+      verified: false
+      dimensions:
+        rpm: null
+        tpm: null
+        rpd: null
+        tpd: null
+        cloud_credits: 0
+        neurons: 0
+      notes: "Model-specific free API tier; exact RPM/TPM/RPD and regional availability must be confirmed in account console."
+    reset_tz: null
+    data_retention:
+      policy: unverified
+      allows_restricted_erp: false
+      training_on_prompts: "unknown"
+      notes: "Google Gemini free tier data terms differ from paid enterprise terms; verify prompt logging/training policy before enabling."
+    capabilities:
+      task_profiles:
+        - fast
+        - balanced
+        - reasoning
+        - long-context
+      streaming: true
+      json_schema: true
+      tool_calling: true
+      max_context_tokens: null
+    auth_env_var: GEMINI_API_KEY
+    base_url: null
+    omniroute_adapter: gemini
+    models: []
+    docs:
+      - "https://ai.google.dev/gemini-api/docs/rate-limits"
+      - "https://omniroute.hagicode.com/en-US/getting-started/free-tiers-guide/"
+    notes: "Needs live verification: check account region eligibility, per-model RPM/TPM/RPD limits, reset timezone, and free-tier data terms."
+
+  - id: groq
+    display_name: Groq
+    access_type: free_developer_quota
+    status: draft
+    enabled: false
+    priority: null
+    reviewer: null
+    approval_note: null
+    terms_reviewed_at: null
+    pricing_verified_at: null
+    pricing:
+      currency: INR
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: dynamic_verified_free_only
+    free_quota:
+      verified: false
+      dimensions:
+        rpm: null
+        tpm: null
+        rpd: null
+        tpd: null
+        cloud_credits: 0
+        neurons: 0
+      notes: "Free developer quotas apply only to eligible models; verify live RPM/TPM/RPD/TPD headers and model availability."
+    reset_tz: null
+    data_retention:
+      policy: unverified
+      allows_restricted_erp: false
+      training_on_prompts: "unknown"
+      notes: "Verify Groq zero-data-retention / logging settings before routing any sensitive text."
+    capabilities:
+      task_profiles:
+        - fast
+        - coding
+      streaming: true
+      json_schema: true
+      tool_calling: true
+      max_context_tokens: null
+    auth_env_var: GROQ_API_KEY
+    base_url: null
+    omniroute_adapter: groq
+    models: []
+    docs:
+      - "https://console.groq.com/docs/rate-limits"
+      - "https://omniroute.hagicode.com/en-US/getting-started/free-tiers-guide/"
+    notes: "Needs live verification: check actual free-plan limits, eligible model IDs, and ensure billing upgrade is disabled."
+
+  - id: mistral
+    display_name: Mistral
+    access_type: eligibility_dependent
+    status: draft
+    enabled: false
+    priority: null
+    reviewer: null
+    approval_note: null
+    terms_reviewed_at: null
+    pricing_verified_at: null
+    pricing:
+      currency: INR
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: dynamic_verified_free_only
+    free_quota:
+      verified: false
+      dimensions:
+        rpm: null
+        tpm: null
+        rpd: null
+        tpd: null
+        cloud_credits: null
+        neurons: 0
+      notes: "Eligibility-dependent developer/free access; confirm console balance, free-tier availability, and rate caps."
+    reset_tz: null
+    data_retention:
+      policy: unverified
+      allows_restricted_erp: false
+      training_on_prompts: "unknown"
+      notes: "Verify Mistral experiment/free tier data usage terms prior to approval."
+    capabilities:
+      task_profiles:
+        - balanced
+        - coding
+      streaming: true
+      json_schema: true
+      tool_calling: true
+      max_context_tokens: null
+    auth_env_var: MISTRAL_API_KEY
+    base_url: null
+    omniroute_adapter: mistral
+    models: []
+    docs:
+      - "https://omniroute.hagicode.com/en-US/getting-started/free-tiers-guide/"
+      - "https://github.com/NStambovsky/OmniRoute"
+    notes: "Needs live verification: confirm console balance, eligible free endpoints, and hard zero-spend cap."
+
+  - id: openrouter
+    display_name: OpenRouter
+    access_type: free_tagged_models
+    status: draft
+    enabled: false
+    priority: null
+    reviewer: null
+    approval_note: null
+    terms_reviewed_at: null
+    pricing_verified_at: null
+    free_models_only: true
+    model_filter: ":free"
+    pricing:
+      currency: USD
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: dynamic_verified_free_only
+    free_quota:
+      verified: false
+      dimensions:
+        rpm: null
+        tpm: null
+        rpd: null
+        tpd: null
+        cloud_credits: 0
+        neurons: 0
+      notes: "Free-tagged (:free) models only; requests/day and per-minute limits depend on account status and upstream availability."
+    reset_tz: null
+    data_retention:
+      policy: unverified
+      allows_restricted_erp: false
+      training_on_prompts: "unknown"
+      notes: "OpenRouter upstream providers for :free routes may log/train on prompts; verify provider-level privacy flags and block restricted data."
+    capabilities:
+      task_profiles:
+        - fast
+        - balanced
+        - coding
+        - reasoning
+      streaming: true
+      json_schema: false
+      tool_calling: false
+      max_context_tokens: null
+    auth_env_var: OPENROUTER_API_KEY
+    base_url: null
+    omniroute_adapter: openrouter
+    models: []
+    docs:
+      - "https://openrouter.ai/collections/free-models"
+      - "https://omniroute.hagicode.com/en-US/getting-started/free-tiers-guide/"
+    notes: "Hard invariant: enforce free_models_only=true and :free model ID suffix filter; reject any paid fallback or zero-credit paid route."
+
+  - id: cloudflare
+    display_name: Cloudflare Workers AI
+    access_type: neurons_allowance
+    status: draft
+    enabled: false
+    priority: null
+    reviewer: null
+    approval_note: null
+    terms_reviewed_at: null
+    pricing_verified_at: null
+    pricing:
+      currency: USD
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: dynamic_verified_free_only
+    free_quota:
+      verified: false
+      dimensions:
+        rpm: null
+        tpm: null
+        rpd: null
+        tpd: null
+        cloud_credits: 0
+        neurons: null
+      notes: "Usage allowance is measured in daily Neurons; track neuron consumption separately and confirm paid Workers AI billing is disabled."
+    reset_tz: null
+    data_retention:
+      policy: unverified
+      allows_restricted_erp: false
+      training_on_prompts: "unknown"
+      notes: "Review Cloudflare Workers AI data retention and regional routing terms before enabling."
+    capabilities:
+      task_profiles:
+        - fast
+        - balanced
+      streaming: true
+      json_schema: false
+      tool_calling: false
+      max_context_tokens: null
+    auth_env_var: CLOUDFLARE_API_TOKEN
+    base_url: null
+    omniroute_adapter: cloudflare-workers-ai
+    models: []
+    docs:
+      - "https://developers.cloudflare.com/workers-ai/platform/pricing/"
+      - "https://omniroute.hagicode.com/en-US/getting-started/free-tiers-guide/"
+    notes: "Needs live verification: confirm daily free neurons cap, reset timezone, active free models, and ensure pay-as-you-go overage is blocked."
+
+  - id: cerebras
+    display_name: Cerebras
+    access_type: eligibility_dependent
+    status: draft
+    enabled: false
+    priority: null
+    reviewer: null
+    approval_note: null
+    terms_reviewed_at: null
+    pricing_verified_at: null
+    pricing:
+      currency: USD
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: dynamic_verified_free_only
+    free_quota:
+      verified: false
+      dimensions:
+        rpm: null
+        tpm: null
+        rpd: null
+        tpd: null
+        cloud_credits: null
+        neurons: 0
+      notes: "Eligibility-dependent free API tier; verify live RPM/TPM/RPD/TPD limits in developer console."
+    reset_tz: null
+    data_retention:
+      policy: unverified
+      allows_restricted_erp: false
+      training_on_prompts: "unknown"
+      notes: "Verify data retention and non-training terms prior to approval."
+    capabilities:
+      task_profiles:
+        - fast
+        - coding
+      streaming: true
+      json_schema: true
+      tool_calling: true
+      max_context_tokens: null
+    auth_env_var: CEREBRAS_API_KEY
+    base_url: null
+    omniroute_adapter: cerebras
+    models: []
+    docs:
+      - "https://omniroute.hagicode.com/en-US/getting-started/free-tiers-guide/"
+      - "https://github.com/NStambovsky/OmniRoute"
+    notes: "Needs live verification: confirm free-tier eligibility, active models, and live rate limits."
+
+  - id: others
+    display_name: Other OmniRoute Catalog Entries
+    access_type: varied_unverified
+    status: blocked
+    enabled: false
+    priority: null
+    reviewer: null
+    approval_note: "Blocked by default per zero-cost policy until individual catalog entries are verified and compliant."
+    terms_reviewed_at: null
+    pricing_verified_at: null
+    pricing:
+      currency: INR
+      input_per_1m_tokens: 0
+      output_per_1m_tokens: 0
+      budget_limit: 0
+      paid_fallback_allowed: false
+      model_discovery: disabled
+    free_quota:
+      verified: false
+      dimensions:
+        rpm: 0
+        tpm: 0
+        rpd: 0
+        tpd: 0
+        cloud_credits: 0
+        neurons: 0
+      notes: "All other OmniRoute catalog providers (keyless, OAuth, trial, or paid) are explicitly zero-capped and disabled until individually onboarded."
+    reset_tz: null
+    data_retention:
+      policy: unverified
+      allows_restricted_erp: false
+      training_on_prompts: "unknown"
+      notes: "Do not send any traffic to unverified catalog entries."
+    capabilities:
+      task_profiles: []
+      streaming: false
+      json_schema: false
+      tool_calling: false
+      max_context_tokens: null
+    auth_env_var: null
+    base_url: null
+    omniroute_adapter: omniroute-catalog
+    models: []
+    docs:
+      - "https://github.com/NStambovsky/OmniRoute"
+      - "https://omniroute.hagicode.com/en-US/getting-started/free-tiers-guide/"
+    notes: "Catch-all blocked entry representing unverified OmniRoute catalog entries. Must remain blocked and disabled."

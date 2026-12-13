@@ -1,0 +1,107 @@
+# Freegent alert rules (plan §12). Metric names are the contract the gateway
+# track should emit; adjust here if the gateway uses different names.
+groups:
+  - name: freegent-quota
+    rules:
+      - alert: QuotaConsumption80
+        expr: freegent_quota_used_ratio > 0.80 and freegent_quota_used_ratio <= 0.95
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Quota at {{ $value | humanizePercentage }} for {{ $labels.provider }}/{{ $labels.dimension }}"
+          description: "Free allowance is 80%+ consumed. Expect a reset or shift routing to local."
+
+      - alert: QuotaConsumption95
+        expr: freegent_quota_used_ratio > 0.95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Quota at {{ $value | humanizePercentage }} for {{ $labels.provider }}/{{ $labels.dimension }}"
+          description: "Free allowance nearly/fully consumed. Disable hosted routing; fall back to local."
+
+      - alert: QuotaRemainingLow
+        expr: freegent_quota_remaining < 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Negative remaining quota for {{ $labels.provider }}"
+          description: "Ledger reconciliation shows overspend; block provider immediately."
+
+      - alert: PricingChanged
+        expr: freegent_pricing_verified_timestamp < time() - 7 * 24 * 3600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Provider {{ $labels.provider }} pricing not re-verified in 7 days"
+          description: "Re-verify pricing; unknown/stale price must deny routing."
+
+  - name: freegent-availability
+    rules:
+      - alert: ProviderDown
+        expr: up{job=~"gateway|omniroute"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} target is down"
+          description: "Scrape target {{ $labels.instance }} has been down for >1m."
+
+      - alert: Http402Spike
+        expr: rate(freegent_http_requests_total{status="402"}[5m]) > 0.2
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "402 Payment Required spike ({{ $labels.provider }})"
+          description: "Credential hit a billing wall. Disable provider, never retry paid."
+
+      - alert: Http429Spike
+        expr: rate(freegent_http_requests_total{status="429"}[5m]) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "429 rate-limit spike ({{ $labels.provider }})"
+          description: "Honor Retry-After and shift to another free provider or queue."
+
+      - alert: Http5xxSpike
+        expr: rate(freegent_http_requests_total{status=~"5.."}[5m]) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "5xx spike ({{ $labels.provider }})"
+          description: "Upstream errors elevated; verify retry bounds."
+
+      - alert: AbnormalTraffic
+        expr: sum(rate(freegent_http_requests_total[1m])) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Abnormal request rate ({{ $value }}/s)"
+          description: "Traffic above baseline; check for abuse or runaway agents."
+
+  - name: freegent-security
+    rules:
+      - alert: SecretLeakDetected
+        expr: increase(freegent_secret_leak_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Potential secret leakage detected"
+          description: "Gateway redaction scanner flagged a credential-like string in logs/output. Rotate affected key."
+
+      - alert: UnauthorizedSpike
+        expr: rate(freegent_http_requests_total{status="401"}[5m]) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "401 spike"
+          description: "Possible credential guessing or misconfigured client."

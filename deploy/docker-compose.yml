@@ -1,0 +1,247 @@
+# Freegent — zero-cost AI gateway deployment stack (track: deploy / hermes)
+#
+# Rules baked into this file:
+#   * No secret VALUES are ever written here. Only ${ENV_VAR} references.
+#   * Redis and PostgreSQL are internal-only (no published host ports).
+#   * Ollama is loopback-only and behind the `local-llm` profile.
+#   * Every long-running service has a healthcheck and a restart policy.
+#   * Images are pinned; ${...} defaults are placeholders to be verified before use.
+#
+# Validate WITHOUT running anything:
+#   REDIS_PASSWORD=throwaway POSTGRES_PASSWORD=throwaway \
+#     docker compose -f deploy/docker-compose.yml config -q
+#
+# First boot: copy .env.example to .env, fill values from your secret store,
+# then: docker compose -f deploy/docker-compose.yml up -d
+#
+# See REPORT.md for the full variable list and Caddyfile for TLS/admin rules.
+
+name: freegent
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ---------------------------------------------------------------------------
+  # Gateway: OpenAI-compatible API (POST /v1/chat/completions, GET /v1/models,
+  # /health, /quota, /usage, admin provider control API). Owned by the gateway
+  # track; we build its Dockerfile from ../gateway.
+  # ---------------------------------------------------------------------------
+  gateway:
+    build:
+      context: ../gateway
+      dockerfile: Dockerfile
+    image: ${GATEWAY_IMAGE:-freegent/gateway:local}
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      # Connection strings assembled from secret env vars at runtime only.
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-freegent}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-freegent}"
+      # Policy blueprint is mounted read-only; never inline secrets into it.
+      POLICY_FILE: /etc/freegent/policy.yaml
+      # Provider credentials: NAMES ONLY. Values come from the secret store.
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      # Zero-cost invariant is enforced in code too; this is a belt-and-braces flag.
+      FREEGENT_ENFORCE_ZERO_COST: "true"
+      # Explicitly point the gateway to the provider registry file.
+      FREEGENT_REGISTRY: /providers/registry.yaml
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./policy.yaml:/etc/freegent/policy.yaml:ro
+      # Mount the provider registry so the gateway can resolve models/pricing.
+      - ../providers/registry.yaml:/providers/registry.yaml:ro
+    expose:
+      - "8000"
+    ports:
+      - "8000:8000"
+    networks:
+      - backend
+      - edge
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status==200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # OmniRoute: primary upstream router / provider discovery.
+  # Image is pinned by tag and overridable via OMNIROUTE_IMAGE.
+  # Documented default: omniroute/omniroute:0.4.2  (PLACEHOLDER — verify the
+  # exact release tag and digest before activation; see REPORT.md).
+  # ---------------------------------------------------------------------------
+  omniroute:
+    image: ${OMNIROUTE_IMAGE:-omniroute/omniroute:0.4.2}
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      # Provider keys are injected from the secret store at deploy time.
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      # OmniRoute must never be allowed to route paid models (defence in depth).
+      OMNIROUTE_ALLOW_PAID: "false"
+    expose:
+      - "8080"
+    networks:
+      - backend
+      - edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Redis: cache, semantic-cache index, atomic quota reservations.
+  # Password required from env; no published host port.
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - 'exec redis-server --appendonly yes --save 60 1 --requirepass "$$REDIS_PASSWORD"'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL: quota ledger, provider registry, request audit records.
+  # Internal network only; no published host port.
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-freegent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-freegent}
+      # Keep initdb encoding deterministic.
+      LANG: C.UTF-8
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER:-freegent}\" -d \"$${POSTGRES_DB:-freegent}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Ollama (Local LLM): offline/private fallback. Profile `local-llm` only.
+  # Bound to loopback, never publicly exposed. GPU-capable via deploy block.
+  # ---------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:0.5.4
+    profiles:
+      - local-llm
+    restart: unless-stopped
+    ports:
+      # Loopback-only host binding.
+      - "127.0.0.1:11434:11434"
+    environment:
+      # Keep unauthenticated local API off any public interface.
+      OLLAMA_HOST: "127.0.0.1:11434"
+      OLLAMA_KEEP_ALIVE: "5m"
+    volumes:
+      - ollama-data:/root/.ollama
+    networks:
+      - backend
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Caddy: TLS termination, security headers, request size limits, reverse
+  # proxy to the gateway. Admin/provider API is not exposed publicly.
+  # ---------------------------------------------------------------------------
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2019/config/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging: *default-logging
+
+networks:
+  # Internal: no egress, used for DB/cache traffic only.
+  backend:
+    internal: true
+  # Edge: reverse proxy <-> gateway, and gateway egress to approved providers.
+  edge:
+    driver: bridge
+
+volumes:
+  redis-data:
+  pg-data:
+  ollama-data:
+  caddy-data:
+  caddy-config:

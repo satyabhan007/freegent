@@ -1,0 +1,109 @@
+# Freegent policy blueprint — plan §9.
+# This file contains NO secrets. Credentials live in env vars / a secret manager.
+# Zero-cost invariants below are hard requirements; do not weaken them in prod.
+
+gateway:
+  # Hard spending cap: reject anything that is not provably free.
+  enforce_zero_cost: true
+  # If pricing/credit metadata is missing or stale -> deny (fail closed).
+  unknown_price_action: deny
+  # Never silently upgrade to a paid model/id when free capacity runs out.
+  allow_paid_fallback: false
+  # A provider must be explicitly approved in the registry before routing.
+  require_provider_approval: true
+  # Default privacy level: restricted data stays on approved/local endpoints.
+  privacy_default: restricted
+  # Retries per provider for 5xx/timeouts (bounded; see retry rules below).
+  retries_per_provider: 2
+
+  cache:
+    # Exact-match cache: hash(normalized prompt + model + policy + privacy).
+    exact_enabled: true
+    # Semantic cache only for low-risk informational tasks.
+    semantic_enabled_for: [public_general_qa]
+    # Do not serve semantically similar results across different privacy scopes.
+    semantic_cross_privacy_scope: false
+
+providers:
+  # Local Ollama is the guaranteed API-billing fallback (hardware-limited).
+  ollama_local:
+    enabled: true
+    priority: 1
+    access_type: local
+    # Local inference has no per-request API price.
+    billing: none
+
+  # Hosted providers start disabled until free balance/quota is verified.
+  ollama_cloud:
+    enabled: false
+    access_type: hosted
+    require_verified_free_balance: true
+
+  gemini:
+    enabled: false
+    access_type: hosted
+    require_quota_check: true
+
+  groq:
+    enabled: false
+    access_type: hosted
+    require_quota_check: true
+
+  openrouter:
+    enabled: false
+    access_type: hosted
+    # Only :free-tagged models; reject any paid fallback id.
+    free_models_only: true
+
+  mistral:
+    enabled: false
+    access_type: hosted
+    require_quota_check: true
+
+  cloudflare:
+    enabled: false
+    access_type: hosted
+    # Cloudflare Workers AI is metered in "neurons", not tokens.
+    quota_unit: neurons
+
+  # Every other OmniRoute catalog entry stays off until verified + compliant.
+  others:
+    enabled: false
+
+# Fail-closed retry / fallback rules (mirrors plan §6).
+fallback:
+  on_429: honor_retry_after
+  on_5xx_timeout: exponential_backoff_with_jitter
+  on_401_403_402: disable_credential_and_alert
+  max_retries_per_provider: 2
+  on_no_free_candidate: queue_or_capacity_exhausted
+
+# Quota dimensions the ledger tracks independently (plan §8).
+quota_dimensions:
+  - rpm
+  - tpm
+  - rpd
+  - tpd
+  - cloud_credits
+  - neurons
+
+# Provider registry fields expected by the ledger / admin API (hand-off contract).
+registry_fields:
+  - id
+  - access_type
+  - status          # draft | approved | blocked
+  - terms_reviewed_at
+  - pricing_verified_at
+  - free_quota
+  - reset_tz
+  - data_retention
+  - capabilities
+
+# Task profiles exposed to clients (hand-off contract).
+task_profiles:
+  - fast
+  - balanced
+  - coding
+  - reasoning
+  - long-context
+  - sensitive-local
