@@ -1,140 +1,126 @@
 #!/usr/bin/env bash
-# deploy/smoke.sh — start gateway+redis, hit /health, /v1/models, /quota,
-# exit 0 on PASS, 1 on FAIL. No provider keys needed; uses null upstream and
-# zero-cost guard that only checks its own mock registry.
+# deploy/smoke.sh — start gateway + redis via compose, wait for /health, then
+# curl /health, /v1/models and /quota expecting HTTP 200. Prints PASS/FAIL and
+# exits 0/1. No provider keys are needed: the gateway uses NullUpstream and a
+# local mock registry/ledger, so nothing leaves the host.
 #
 # Usage:
-#   bash deploy/smoke.sh               # up + smoke, leave running
-#   bash deploy/smoke.sh --down        # up, smoke, then bring services down
+#   bash deploy/smoke.sh            # up + smoke, leave services running
+#   bash deploy/smoke.sh --down     # up + smoke, then tear the stack down
 #
-# The script copies .env.example to .env if needed (filling in the mandatory
-# REDIS_PASSWORD and POSTGRES_PASSWORD only; other values are placeholders).
-# Gateway itself has a NullUpstream and a ZeroCostGuard with a mock registry
-# that never requires external provider keys, so smoke works as long as the
-# compose stack can bring up gateway + redis.
+# The script creates deploy/.env from .env.example if missing and fills only the
+# two mandatory passwords with local throwaway values. Provider keys are never
+# required or read.
 
-set -euo pipefail
+set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="$SCRIPT_DIR/docker-compose.yml"
 ENV_FILE="$SCRIPT_DIR/.env"
+BASE_URL="http://localhost:8000"
+PLACEHOLDER="throwaway_localhost_not_for_prod"
 
-# --- helpers ---------------------------------------------------------------
+dc() {
+  docker compose \
+    --project-directory "$SCRIPT_DIR" \
+    -f "$COMPOSE_FILE" \
+    --env-file "$ENV_FILE" \
+    "$@"
+}
 
-cmd_docker_compose() {
-  # prefix compose with env vars when the CLI asks for them
-  echo "docker compose -f "$COMPOSE_FILE""
+ensure_env() {
+  if [[ ! -f "$ENV_FILE" ]]; then
+    echo ">>> No .env found, copying .env.example"
+    cp "$SCRIPT_DIR/.env.example" "$ENV_FILE"
+  fi
+  local var
+  for var in REDIS_PASSWORD POSTGRES_PASSWORD; do
+    if ! grep -Eq "^${var}=.+" "$ENV_FILE"; then
+      sed -i "/^${var}=$/d" "$ENV_FILE"
+      printf '%s=%s\n' "$var" "$PLACEHOLDER" >>"$ENV_FILE"
+      echo ">>> Filled $var with a local throwaway placeholder"
+    fi
+  done
 }
 
 up() {
-  echo ">>> Bringing up gateway + redis (${COMPOSE_FILE})"
-  # ensure mandatory env var
-  if ! grep -q '^REDIS_PASSWORD=' "$ENV_FILE" 2>/dev/null || grep -q '^REDIS_PASSWORD=$' "$ENV_FILE" 2>/dev/null; then
-    echo "REDIS_PASSWORD not set in $ENV_FILE — adding placeholder."
-    REDIS_PASSWORD=throwaway_localhost_not_for_prod \
-      POSTGRES_PASSWORD=throwaway_localhost_not_for_prod \
-      "$(cmd_docker_compose)" up -d --wait
-  else
-    "$(cmd_docker_compose)" up -d --wait
-  fi
+  echo ">>> Bringing up gateway + redis (postgres starts as a dependency)"
+  dc up -d --wait gateway redis
 }
 
 down() {
   echo ">>> Tearing down"
-  "$(cmd_docker_compose)" down
+  dc down --remove-orphans
 }
 
-wait_healthy() {
-  local svc="$1"
-  local tries=0
-  local max_tries=30
-  echo ">>> Waiting for $svc to become healthy (max ${max_tries}s)"
-  while [[ $tries -lt $max_tries ]]; do
-    if "$(cmd_docker_compose)" ps --services --filter "health=healthy" "$svc" >/dev/null 2>&1; then
-      echo ">>> $svc is healthy"
+wait_http() {
+  local url="$1" tries="${2:-60}" i code
+  echo ">>> Waiting for $url (max ${tries}s)"
+  for ((i = 1; i <= tries; i++)); do
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 3 "$url" 2>/dev/null || true)"
+    if [[ "$code" == "200" ]]; then
+      echo ">>> $url is responding"
       return 0
     fi
-    tries=$((tries + 1))
-    sleep 2
+    sleep 1
   done
-  echo ">>> WARNING: $svc did not become healthy within ${max_tries}s"
+  echo ">>> $url did not return 200 in ${tries}s"
   return 1
 }
 
-run_health() {
-  local base="http://localhost:8000"
-  echo ">>> Checking /health"
-  local code
-  code="$(curl -fsS "${base}/health" -o /dev/null -w '%{http_code}')" || true
+check_endpoint() {
+  local path="$1" code
+  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "${BASE_URL}${path}" 2>/dev/null || true)"
   if [[ "$code" == "200" ]]; then
-    echo ">>> /health: PASS (200)"
-  else
-    echo ">>> /health: FAIL (HTTP $code)"
-    return 1
+    echo ">>> ${path}: PASS (200)"
+    return 0
   fi
+  echo ">>> ${path}: FAIL (HTTP ${code:-000})"
+  return 1
 }
 
-run_models() {
-  local base="http://localhost:8000"
-  echo ">>> Checking /v1/models"
-  local code
-  code="$(curl -fsS "${base}/v1/models" -o /dev/null -w '%{http_code}')" || true
-  if [[ "$code" == "200" ]]; then
-    echo ">>> /v1/models: PASS (200)"
+main() {
+  local tear_down=0
+  case "${1:-}" in
+    --down) tear_down=1 ;;
+    "") ;;
+    -h | --help)
+      echo "Usage: bash $0 [--down]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      echo "Usage: bash $0 [--down]" >&2
+      exit 2
+      ;;
+  esac
+
+  ensure_env
+
+  local rc=1 failed=0
+  if up; then
+    if wait_http "${BASE_URL}/health"; then
+      check_endpoint "/health" || failed=1
+      check_endpoint "/v1/models" || failed=1
+      check_endpoint "/quota" || failed=1
+      if [[ "$failed" -eq 0 ]]; then
+        rc=0
+      fi
+    fi
   else
-    echo ">>> /v1/models: FAIL (HTTP $code)"
-    return 1
+    echo ">>> compose up failed"
   fi
-}
 
-run_quota() {
-  local base="http://localhost:8000"
-  echo ">>> Checking /quota"
-  local code
-  code="$(curl -fsS "${base}/quota" -o /dev/null -w '%{http_code}')" || true
-  if [[ "$code" == "200" ]]; then
-    echo ">>> /quota: PASS (200)"
+  if [[ "$tear_down" -eq 1 ]]; then
+    down || true
+  fi
+
+  if [[ "$rc" -eq 0 ]]; then
+    echo "=== PASS ==="
   else
-    echo ">>> /quota: FAIL (HTTP $code)"
-    return 1
+    echo "=== FAIL ==="
   fi
+  exit "$rc"
 }
 
-smoke_all() {
-  run_health && run_models && run_quota
-}
-
-# --- main ------------------------------------------------------------------
-
-# ensure .env exists with the two mandatory passwords
-if [[ ! -f "$ENV_FILE" ]]; then
-  echo ">>> No .env file found, copying from .env.example"
-  cp "$SCRIPT_DIR/.env.example" "$ENV_FILE"
-  # set mandatory placeholders if still empty
-  REDIS_PASSWORD=throwaway_localhost_not_for_prod POSTGRES_PASSWORD=throwaway_localhost_not_for_prod \
-    sed -i "s|^REDIS_PASSWORD=|REDIS_PASSWORD=throwaway_localhost_not_for_prod|;
-            s|^POSTGRES_PASSWORD=|POSTGRES_PASSWORD=throwaway_localhost_not_for_prod|" "$ENV_FILE"
-fi
-
-# determine whether to tear down after smoke
-keep_up=1
-if [[ "${1:-}" == "--down" ]]; then
-  keep_up=0
-fi
-
-up
-wait_healthy gateway
-smoke_all
-exit_code=$?
-
-if [[ $keep_up -eq 0 ]]; then
-  down
-fi
-
-if [[ $exit_code -eq 0 ]]; then
-  echo "=== PASS ==="
-else
-  echo "=== FAIL ==="
-fi
-
-exit $exit_code
+main "$@"

@@ -17,45 +17,75 @@ values were written to disk.
 | `monitoring/alerts.yml` | 80%/95% quota, quota overspend, stale pricing, provider down, 402/429/5xx spikes, abnormal traffic, secret-leak and 401-spike alerts. |
 | `monitoring/grafana-dashboard.json` | 8 panels: requests by provider, tokens, 429/402/5xx, p50/p95 latency, cache hit rate, quota remaining, quota used ratio, rejected billable requests. |
 | `backup.sh` | Streams `pg_dump -Fc` through `age` or `gpg` (plaintext never hits disk), atomic `mv`, size check, retention-based rotation. |
+| `smoke.sh` | Brings up `gateway` + `redis` (postgres as dependency), waits for `/health`, checks `/health`, `/v1/models`, `/quota` for HTTP 200, prints PASS/FAIL; `--down` tears down afterwards. |
+| `docker-compose.admin.yml` | Opt-in override that publishes the Caddy admin listener on host loopback `127.0.0.1:8081` only. Not used by default. |
 | `RESTORE.md` | Age/gpg decrypt, stop-gateway, `pg_restore --clean`, verify, shred, drill guidance. |
 | `ci.yml` | GitHub Actions sketch: ruff/black, offline pytest (gateway+policy), `check-no-secrets.sh`, `docker compose config -q`, hadolint, trivy placeholder. |
 | `.env.example` | Env **names only**, no values. |
 | `.gitignore` | Ignores `.env`, backups and encrypted dumps. |
 
+## Image pins
+
+Base images are digest-pinned in `docker-compose.yml` and verified offline
+against the local image store with `docker images --digests` (no registry
+contact; the images were already present):
+
+| Service | Pinned reference |
+|---------|------------------|
+| redis | `redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe` |
+| postgres | `postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6` |
+| ollama | `ollama/ollama:0.5.4@sha256:18bfb1d605604fd53dcad20d0556df4c781e560ebebcd923454d627c994a0e37` |
+
+Each is overridable via `REDIS_IMAGE` / `POSTGRES_IMAGE` / `OLLAMA_IMAGE`, but
+override only after re-verifying the new digest. The digests above are local
+manifest digests; re-check against the upstream registry before a production
+pull. `omniroute` remains a tag-only placeholder (see follow-ups). The gateway
+image is built locally from `../gateway`.
+
+## Admin listener (`:8081`)
+
+The Caddy admin listener is bound to `:8081` inside the container and declared
+with `expose`, but **not published** in `docker-compose.yml` — it is unreachable
+from the host by default. The public vhost also returns 404 for `/admin/*`,
+`/v1/admin/*` and `/internal/*`.
+
+To opt in for a host-local admin tool, layer the override (host loopback only):
+
+```
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.admin.yml up -d
+curl -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:8081/admin/...
+```
+
+Do not change the host binding to `0.0.0.0`. The gateway still enforces
+`ADMIN_TOKEN` on `/admin/*`.
+
 ## Validation actually run
 
-- `docker compose -f deploy/docker-compose.yml config -q` → **PASS** (compose v5.8.1,
-  Docker 29.10.1). Run as:
-  `REDIS_PASSWORD=ci-throwaway POSTGRES_PASSWORD=ci-throwaway docker compose -f deploy/docker-compose.yml config -q`
-- `bash deploy/check-no-secrets.sh` → **PASS** ("no obvious secrets detected") on
-  the current repo.
-- Negative test: a temp file containing a `gsk_...` key → scanner exits **1** (detects).
-- `bash -n` on both scripts → clean. `python3 -c json.load(...)` on the dashboard → valid.
-- YAML for compose/ci/prometheus/alerts validated (compose CLI + write-time linters).
+- `bash -n backup.sh check-no-secrets.sh smoke.sh` (individually) → **PASS**.
+- `docker compose -f deploy/docker-compose.yml config -q` → **PASS** with
+  `REDIS_PASSWORD`/`POSTGRES_PASSWORD` set.
+- `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.admin.yml config -q`
+  → **PASS**; rendered admin port is `127.0.0.1:8081 -> 8081`.
+- `bash deploy/check-no-secrets.sh` → **PASS** ("no obvious secrets detected").
+- Negative test: a temp file containing a `gsk_...` key → scanner exits **1**.
+- `python3 -c json.load(...)` on the dashboard → valid.
+- `bash deploy/smoke.sh --down` → **PASS, exit 0**. Real run brought up
+  `gateway`, `redis` and `postgres` (dependency), all reached `healthy`, then:
+  * `GET /health` → 200 PASS
+  * `GET /v1/models` → 200 PASS
+  * `GET /quota` → 200 PASS
+  and teardown removed the containers/networks. No provider keys were used and
+  no AI-provider network calls were made.
 
-Not run (and why): no stack images are present locally and this task forbids
-network calls, so no container was started for the full end-to-end run until just
-now. The compose file validates with `docker compose config -q`. A manual
-`docker compose up -d` was run and the gateway started successfully (healthy
-status), but the host port 8000 was not mapped in the initial compose — the
-script `deploy/smoke.sh` expects `localhost:8000` and the compose file has been
-updated to add `ports: - "8000:8000"` so that future `docker compose up -d`
-will expose the gateway endpoint. The smoke test script logic is:
+The smoke script logic:
 
-1. Copies `deploy/.env.example` → `deploy/.env` if needed and sets mandatory
-   `REDIS_PASSWORD` / `POSTGRES_PASSWORD` placeholders.
-2. Brings up `gateway` + `redis` via `docker compose up -d --wait`.
-3. Waits for the `gateway` service to report `healthy`.
-4. Curls three endpoints expecting HTTP 200:
-   * `GET /health`
-   * `GET /v1/models`  (uses NullUpstream / mock registry; no provider keys)
-   * `GET /quota`       (uses mock quota; no provider keys)
-5. Prints `PASS` if all three return 200, otherwise `FAIL`.
-6. Optional `bash deploy/smoke.sh --down` tears the stack down after testing.
-
-- `bash -n` on `smoke.sh` passes.
-- No AI provider keys are needed; the gateway ships with a `NullUpstream`
-  and a `ZeroCostGuard` that only checks its local mock registry.
+1. Copies `deploy/.env.example` → `deploy/.env` if needed, filling only the two
+   mandatory passwords with local throwaway values.
+2. `docker compose up -d --wait gateway redis` (postgres starts as a dependency;
+   caddy/omniroute are not started).
+3. Waits for `http://localhost:8000/health` to answer 200.
+4. Curls `/health`, `/v1/models`, `/quota`, printing PASS/FAIL per endpoint.
+5. Prints `=== PASS ===` / `=== FAIL ===`; `--down` tears the stack down first.
 
 
 
@@ -91,17 +121,16 @@ Recommended/optional:
 
 ## Open questions / follow-ups
 
-- **OmniRoute image** is a placeholder (`omniroute/omniroute:0.0.0-placeholder`).
-  Pin the exact verified release tag before activation.
-- **Gateway Dockerfile** does not exist yet (`../gateway` holds only BRIEF.md);
-  the build will fail until the gateway track lands one.
-- **Ollama pin** `0.5.4` and redis/postgres minor tags should be re-verified and
-  digested (`@sha256:...`) for production.
+- **OmniRoute image** is tag-only (`omniroute/omniroute:0.4.2`) — verify the
+  release tag and pin a digest before activation.
+- **Gateway Dockerfile** exists and `freegent/gateway:local` built successfully;
+  rebuild with `--build` after gateway code changes.
+- **Ollama pin** is digest-pinned at `0.5.4`; re-check the upstream digest before
+  a production pull (local digest shown above).
 - **Metric names** in alerts/dashboard (`freegent_http_requests_total`, etc.) are a
   proposed contract; reconcile with the gateway track's actual `/metrics`.
-- **Admin API binding**: `/admin/*` is blocked on the public vhost and served on an
-  unpublished `:8081` listener. If a host-local admin tool is required, decide
-  whether to publish `127.0.0.1:8081:8081`.
+- **Admin API binding**: unpublished by default; opt in with
+  `docker-compose.admin.yml` (host loopback only). See the section above.
 - **Monitoring stack** (Prometheus/Grafana containers) is provided as config only;
   add them to compose (or a separate stack) once retention/storage is decided.
 - **Backup** needs an `age` identity or gpg key managed offline; rotate/test quarterly.

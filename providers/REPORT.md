@@ -85,3 +85,19 @@ cd providers && /usr/bin/python3 -m pytest -q
 2. **Quota Dimension Naming**: `README.md` specifies `cloud_credits` while `providers/BRIEF.md` mentions `credits`; `registry.yaml` standardizes on `cloud_credits` per the `README.md` hand-off contract. `gateway/` and `policy/` should consume `free_quota.dimensions.cloud_credits`.
 3. **Runtime Integration of `ACC-08`–`ACC-19`, `ACC-21`, `ACC-22`**: Offline registry/gate tests pass inside `providers/`; end-to-end mocked fault-injection, Redis atomic quota, cache isolation, and log redaction tests remain `PENDING` integration across `gateway/`, `policy/`, and `deploy/`.
 4. **Test Runner Python Environment**: Default `python` in the shell PATH points to a minimal virtual environment without `pytest`, whereas `/usr/bin/python3` has `pytest 9.2.0`, `PyYAML`, and `jsonschema`. Both `validate.py` and `verify.py` run cleanly under the minimal stdlib-only `python`.
+
+---
+
+## 5. Phase 1 Completion Addendum (2026-12-14)
+
+- **Model pinning:** `registry.yaml` now carries `model_pins` for `local-small` and `local-code`
+  with `digest: null` + an explicit UNPINNED note. Procedure (run on the target host, then record
+  `sha256:...`): `ollama pull <model> && ollama list --digest`. Pinning is mandatory before
+  activation; validator enforces digest format `sha256:<64 hex>` or null.
+- **Hardware assumptions:** `hardware_requirements` added for `ollama_local` — min 16 GB RAM,
+  recommended 32 GB, GPU optional, max_concurrency 2, ~20 GB disk. Sized for q4_K_M 3B + 7B;
+  re-measure on the ThinkPad T480 during deploy provisioning.
+- **Schema:** `schema.json` extended with `model_pins` and `hardware_requirements`
+  (additionalProperties: false maintained).
+- **Verification:** `validate.py` OK (9 providers, approved=['ollama_local']),
+  `pytest -q` 21 passed, `export_catalog.py` deterministic re-export (catalog.json byte-identical).

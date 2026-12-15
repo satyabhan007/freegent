@@ -1,9 +1,36 @@
 from abc import ABC, abstractmethod
-from typing import AsyncGenerator, Optional
+from typing import AsyncGenerator, Optional, Tuple
 import httpx
 import os
+import re
 
 from app.schemas import ChatRequest, ChatResponse, ChatChunk
+
+
+def parse_chat_completion_path(path: str) -> Tuple[bool, Optional[str]]:
+    """Parse a request path to determine if it's a chat completion request.
+    
+    Args:
+        path: The request path (e.g., "/v1/chat/completions")
+    
+    Returns:
+        Tuple of (is_chat_completion, model_id) where:
+        - is_chat_completion: True if path matches chat completion pattern
+        - model_id: Extracted model ID if present in path, None otherwise
+    
+    Chat completion path patterns:
+    - /v1/chat/completions
+    - /v1/chat/completions/{model_id}
+    """
+    # Match /v1/chat/completions or /v1/chat/completions/{model_id}
+    pattern = r'^/v1/chat/completions(?:/([^/]+))?$'
+    match = re.match(pattern, path)
+    
+    if match:
+        model_id = match.group(1) if match.group(1) else None
+        return (True, model_id)
+    
+    return (False, None)
 
 
 class Upstream(ABC):

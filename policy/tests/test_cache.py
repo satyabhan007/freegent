@@ -69,3 +69,26 @@ def test_semantic_gate_threshold():
     assert gate.hit("public_general_qa", 0.95) is True
     assert gate.hit("public_general_qa", 0.89) is False
     assert gate.hit("restricted", 1.0) is False
+
+
+def test_semantic_cache_threshold_tradeoff_false_hit_vs_miss():
+    # Calibrated default 0.95: balances false hits (wrong cached answer served)
+    # against misses (lost savings). Scores are cosine-similarity examples.
+    strict = SemanticCacheGate()  # default 0.95
+    loose = SemanticCacheGate(threshold=0.90)
+    tighter = SemanticCacheGate(threshold=0.98)
+
+    near_duplicate = 0.97  # same intent / minor wording change -> safe hit
+    borderline = 0.92      # paraphrase with answer-risk -> false-hit zone
+    unrelated = 0.75
+
+    # Default keeps near-duplicates but rejects borderline paraphrases.
+    assert strict.hit("public_general_qa", near_duplicate) is True
+    assert strict.hit("public_general_qa", borderline) is False
+    assert strict.hit("public_general_qa", unrelated) is False
+
+    # Loose threshold admits the borderline case (false-hit tradeoff).
+    assert loose.hit("public_general_qa", borderline) is True
+
+    # Tighter threshold drops a safe near-duplicate (miss tradeoff).
+    assert tighter.hit("public_general_qa", near_duplicate) is False

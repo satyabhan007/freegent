@@ -46,6 +46,7 @@ Protocol-based provider interface:
 - `Upstream` protocol with `chat()` and `stream()` methods
 - `NullUpstream`: Default stub returning placeholder responses
 - `LocalOllamaUpstream`: Talks to http://127.0.0.1:11434 via httpx (disabled by default via `LOCAL_OLLAMA_ENABLED=false`)
+- `parse_chat_completion_path()`: Regex helper for parsing chat completion paths (`/v1/chat/completions` or `/v1/chat/completions/{model_id}`)
 
 #### 3. Registry Loader (`app/registry.py`)
 
@@ -128,7 +129,10 @@ All 28 tests pass offline.
 ### Dockerfile
 
 Multi-stage build based on `python:3.11-slim`:
-- Installs from pinned requirements.txt (includes pyyaml)
+- **Builder stage**: Installs dependencies to `/root/.local`
+- **Runtime stage**: Copies dependencies and application code
+- Security: Runs as non-root `appuser` user
+- Environment: `PYTHONUNBUFFERED=1`, `LOCAL_OLLAMA_ENABLED=false`, `PYTHONDONTWRITEBYTECODE=1`
 - Exposes port 8000
 - Runs uvicorn with `app.main:app`
 
@@ -219,6 +223,33 @@ curl -X POST http://localhost:8000/admin/providers/ollama_local/approve \
   -H "Authorization: Bearer your-admin-token"
 ```
 
+## Phase 1 Completion Changes
+
+### Route Parsing Helper
+- Added `parse_chat_completion_path()` function to `app/upstream.py`
+- Regex pattern: `^/v1/chat/completions(?:/([^/]+))?$`
+- Returns tuple `(is_chat_completion, model_id)`
+- Supports both `/v1/chat/completions` and `/v1/chat/completions/{model_id}` patterns
+
+### Dockerfile Multi-Stage Build
+- **Builder stage**: Uses `python:3.11-slim as builder` to install dependencies with `pip install --user`
+- **Runtime stage**: Fresh `python:3.11-slim` image with only runtime files
+- Dependencies copied from builder via `COPY --from=builder /root/.local /root/.local`
+- **Security**: Creates non-root `appuser` user and group, changes ownership of `/app`, runs as `appuser`
+- **Optimization**: `PYTHONDONTWRITEBYTECODE=1` to skip `.pyc` file generation
+- **PATH**: Updated to include `/root/.local/bin` for installed scripts
+
+### Quota Endpoint Verification
+- Confirmed `/quota` endpoint correctly uses ledger snapshot when `policy.Ledger` is available
+- Falls back to registry `free_quota` when ledger is unavailable
+- Converts None quota values to 0 for Pydantic validation
+- Returns first approved provider's quota from registry when ledger not present
+
+### Test Results
+- All 28 tests pass offline with `./venv/bin/python -m pytest -q`
+- No network calls during test execution
+- Tests cover: schema validation, endpoints, zero-cost guard, registry loading, headers
+
 ## Phase 2 Integration Changes
 
 ### Registry Loading
@@ -291,6 +322,9 @@ curl -X POST http://localhost:8000/admin/providers/ollama_local/approve \
 - [x] Tests (pytest + httpx AsyncClient, no network) passing offline
 - [x] `Dockerfile` and `requirements.txt` (pinned)
 - [x] `python -m pytest -q` passes offline (28 tests)
+- [x] **Phase 1:** Regex route parsing helper in `app/upstream.py` for chat completion path handling
+- [x] **Phase 1:** Multi-stage Dockerfile (builder stage for deps, slim runtime, non-root USER)
+- [x] **Phase 1:** Verified `/quota` ledger-snapshot path and registry `free_quota` fallback
 - [x] **Phase 2:** Load provider registry from `../providers/registry.yaml` (env `FREEGENT_REGISTRY` override)
 - [x] **Phase 2:** Fail-closed if registry missing/invalid
 - [x] **Phase 2:** ZeroCostGuard.preflight allows only status==approved providers

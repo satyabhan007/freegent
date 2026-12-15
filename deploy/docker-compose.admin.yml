@@ -1,0 +1,14 @@
+# Optional override — publish the Caddy admin listener on HOST loopback only.
+#
+# Default (docker-compose.yml) keeps :8081 unpublished: no host process can
+# reach it, only containers on the `edge` network can. Use this override when a
+# host-local admin tool needs http://127.0.0.1:8081:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.admin.yml up -d
+#
+# Never change the host side to 0.0.0.0:8081 — that would expose the admin API
+# on every interface. The gateway still requires ADMIN_TOKEN for /admin/*.
+services:
+  caddy:
+    ports:
+      - "127.0.0.1:8081:8081"

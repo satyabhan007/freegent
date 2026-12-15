@@ -65,6 +65,27 @@ providers:
     model_aliases:
       - local-small
       - local-code
+    model_pins:
+      - name: local-small
+        digest: null
+        note: "UNPINNED — run `ollama pull local-small && ollama list --digest` on the target host and record the sha256 digest here before activation."
+        params_b: 3
+        quantization: q4_K_M
+        license: "verify per model card before deployment"
+      - name: local-code
+        digest: null
+        note: "UNPINNED — run `ollama pull local-code && ollama list --digest` on the target host and record the sha256 digest here before activation."
+        params_b: 7
+        quantization: q4_K_M
+        license: "verify per model card before deployment"
+    hardware_requirements:
+      min_ram_gb: 16
+      recommended_ram_gb: 32
+      gpu_required: false
+      gpu_note: "Optional CUDA/ROCm GPU accelerates inference; CPU-only works for both pinned models at reduced throughput."
+      max_concurrency: 2
+      disk_gb: 20
+      note: "Conservative defaults sized for local-small + local-code at q4_K_M. Re-measure on the ThinkPad T480 target host during deploy provisioning."
     docs:
       - "https://ollama.com/"
     notes: "Guaranteed zero-API-billing fallback. Bind to 127.0.0.1 or private subnet only; do not expose unauthenticated port publicly."

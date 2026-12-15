@@ -120,7 +120,10 @@ services:
   # Password required from env; no published host port.
   # ---------------------------------------------------------------------------
   redis:
-    image: redis:7.4-alpine
+    # Pinned digest verified offline against the local image store:
+    #   docker images --digests | grep redis
+    # Override REDIS_IMAGE only after re-verifying a new digest.
+    image: ${REDIS_IMAGE:-redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe}
     restart: unless-stopped
     command:
       - sh
@@ -145,7 +148,9 @@ services:
   # Internal network only; no published host port.
   # ---------------------------------------------------------------------------
   postgres:
-    image: postgres:16-alpine
+    # Pinned digest verified offline against the local image store.
+    # Override POSTGRES_IMAGE only after re-verifying a new digest.
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-freegent}
@@ -170,7 +175,9 @@ services:
   # Bound to loopback, never publicly exposed. GPU-capable via deploy block.
   # ---------------------------------------------------------------------------
   ollama:
-    image: ollama/ollama:0.5.4
+    # Pinned digest verified offline against the local image store.
+    # Override OLLAMA_IMAGE only after re-verifying a new digest.
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.5.4@sha256:18bfb1d605604fd53dcad20d0556df4c781e560ebebcd923454d627c994a0e37}
     profiles:
       - local-llm
     restart: unless-stopped
@@ -214,6 +221,9 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+    expose:
+      # Admin listener inside the container. Not published by default.
+      - "8081"
     environment:
       DOMAIN: ${DOMAIN:-localhost}
       ACME_EMAIL: ${ACME_EMAIL:-}

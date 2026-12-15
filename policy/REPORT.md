@@ -88,6 +88,16 @@ Also importable: `policy.retry.plan_retry` / `RetryPlanner`,
 - **Cache isolation.** The exact key binds privacy scope *and* model version and
   system policy, so answers cannot leak across scopes or survive a model bump.
   Case is preserved (lowercasing code/identifiers would corrupt semantics).
+- **Semantic-cache threshold calibration.** Default remains `0.95`.
+  `tests/test_cache.py::test_semantic_cache_threshold_tradeoff_false_hit_vs_miss`
+  shows the tradeoff: a loose `0.90` admits a borderline paraphrase (`0.92`,
+  false-hit risk / wrong cached answer served), a tighter `0.98` drops a safe
+  near-duplicate (`0.97`, miss/lost savings), and `0.95` keeps the near-duplicate
+  while rejecting the borderline case. Keep semantic cache gated to
+  `public_general_qa` only.
+- **Quota dimension naming.** `cloud_credits` is used consistently across
+  engine/ledger/schema/policy and matches
+  `providers/registry.yaml` (`free_quota.dimensions.cloud_credits`).
 
 ## Acceptance mapping (plan section 13)
 
@@ -113,5 +123,6 @@ Also importable: `policy.retry.plan_retry` / `RetryPlanner`,
 4. **Persistent ledger.** `sql/schema.sql` + `REDIS.md` are provided; the
    Postgres/Redis-backed `Ledger` implementation is out of this track's scope
    and should back the same `reserve`/`commit`/`release` signatures.
-5. **Semantic-cache threshold** (default `0.95`) needs calibration against the
-   false-hit rate before enabling.
+5. **Semantic-cache threshold** (default `0.95`) is calibrated by the offline
+   tradeoff test in `test_cache.py`; production should recheck it against real
+   false-hit/miss rates before enabling.
